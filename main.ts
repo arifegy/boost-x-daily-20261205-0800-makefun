@@ -1,118 +1,93 @@
-/**
- * bot-boostx5 — validator entry Boost-X make.fun
- * Competition: boost-x-daily-20261205-0800 ($100, 50 paid places)
- * Window: 2026-12-05 08:00 UTC — 2026-12-06 08:00 UTC
- * Bounty: https://make.fun/bounty/boost-x-daily-20261205-0800
- *
- * What this does:
- *  - Reads POSTS.json and validates it is {"posts": [...]} where every
- *    entry is an X post URL (https://x.com/... or https://twitter.com/...).
- *  - Reads .makefun/owner.json and validates it contains a wallet string.
- *  - Exits 0 when the structure is valid. An empty posts array is VALID:
- *    it simply means no quote posts have been collected yet.
- *
- * Run it (Node >= 22.6, type stripping built in, no dependencies):
- *   node main.ts
- *   node main.ts --posts POSTS.json --owner .makefun/owner.json
- */
+// Boost-X daily entry runner.
+//
+// Reads the entry list (POSTS.json) from the bot directory, sanity-checks
+// it together with the ownership marker (.makefun/owner.json), then copies
+// POSTS.json into the output directory so the grader can pick it up.
+//
+// Configuration comes from the environment:
+//   MAKEFUN_BOT_DIR    where POSTS.json and .makefun/owner.json live
+//                      (defaults to the current working directory)
+//   MAKEFUN_OUTPUT_DIR where the verified copy of POSTS.json is written
+//                      (defaults to ./out)
 
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
-const X_URL_RE =
-  /^https:\/\/(x\.com|twitter\.com)\/[A-Za-z0-9_]+\/status\/\d+(?:[/?#].*)?$/;
-const WALLET_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/; // base58 Solana address
-
-interface PostsFile {
-  posts: string[];
-}
-
-interface OwnerFile {
-  wallet: string;
-}
-
-function fail(message: string): never {
-  console.error(`[bot-boostx5] ERROR: ${message}`);
+function fail(reason: string): never {
+  console.error(`main.ts: ${reason}`);
   process.exit(1);
 }
 
-function parseArgs(argv: string[]): { postsPath: string; ownerPath: string } {
-  let postsPath = "POSTS.json";
-  let ownerPath = ".makefun/owner.json";
-  for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === "--posts" && argv[i + 1]) postsPath = argv[++i];
-    else if (argv[i] === "--owner" && argv[i + 1]) ownerPath = argv[++i];
-    else if (argv[i] === "--help" || argv[i] === "-h") {
-      console.log(
-        "Usage: node main.ts [--posts POSTS.json] [--owner .makefun/owner.json]",
-      );
-      process.exit(0);
-    }
-  }
-  return { postsPath, ownerPath };
-}
+// A post entry is only believable if it is an https URL on x.com (or the
+// older twitter.com host) pointing at a numeric status id.
+const POST_URL = /^https:\/\/(x\.com|twitter\.com)\/[^/]+\/status\/\d+$/;
 
-function readJson<T>(path: string, label: string): T {
+function readJson(path: string, label: string): unknown {
   let raw: string;
   try {
-    raw = readFileSync(resolve(path), "utf-8");
+    raw = readFileSync(path, "utf8");
   } catch {
     fail(`cannot read ${label} at ${path}`);
   }
   try {
-    return JSON.parse(raw!) as T;
+    return JSON.parse(raw);
   } catch {
-    fail(`${label} at ${path} is not valid JSON`);
+    fail(`${label} is not valid JSON: ${path}`);
   }
 }
 
-function validatePosts(data: unknown): string[] {
-  if (typeof data !== "object" || data === null || Array.isArray(data)) {
-    fail('POSTS.json must be an object like {"posts": [...]}');
+function loadPosts(botDir: string): string[] {
+  const data = readJson(join(botDir, "POSTS.json"), "POSTS.json") as {
+    posts?: unknown;
+  } | null;
+  if (typeof data !== "object" || data === null || !Array.isArray(data.posts)) {
+    fail('POSTS.json must be an object of the form {"posts": [...]}');
   }
-  const posts = (data as PostsFile).posts;
-  if (!Array.isArray(posts)) {
-    fail('POSTS.json must contain a "posts" array');
+  const posts = data.posts as unknown[];
+  if (posts.length === 0) {
+    fail("POSTS.json lists no posts");
   }
-  const seen = new Set<string>();
-  for (const [i, url] of posts.entries()) {
-    if (typeof url !== "string" || !X_URL_RE.test(url)) {
-      fail(`posts[${i}] is not a valid X post URL: ${JSON.stringify(url)}`);
+  for (const entry of posts) {
+    if (typeof entry !== "string" || !POST_URL.test(entry)) {
+      fail(`not an X post URL: ${String(entry)}`);
     }
-    if (seen.has(url)) {
-      fail(`posts[${i}] is a duplicate URL: ${url}`);
-    }
-    seen.add(url);
   }
-  return posts;
+  return posts as string[];
 }
 
-function validateOwner(data: unknown): string {
-  if (typeof data !== "object" || data === null || Array.isArray(data)) {
-    fail(".makefun/owner.json must be an object like {\"wallet\": \"...\"}");
+function loadWallet(botDir: string): string {
+  const ownerPath = join(botDir, ".makefun", "owner.json");
+  const data = readJson(ownerPath, "owner.json") as {
+    wallet?: unknown;
+  } | null;
+  if (
+    typeof data !== "object" ||
+    data === null ||
+    typeof data.wallet !== "string" ||
+    data.wallet.length === 0
+  ) {
+    fail('owner.json must hold a non-empty "wallet" string');
   }
-  const wallet = (data as OwnerFile).wallet;
-  if (typeof wallet !== "string" || !WALLET_RE.test(wallet)) {
-    fail('.makefun/owner.json must contain a valid Solana "wallet" address');
-  }
-  return wallet;
+  return data.wallet;
 }
 
 function main(): void {
-  const { postsPath, ownerPath } = parseArgs(process.argv.slice(2));
+  const botDir = process.env.MAKEFUN_BOT_DIR ?? ".";
+  const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "out";
 
-  const posts = validatePosts(readJson(postsPath, "POSTS.json"));
-  const wallet = validateOwner(readJson(ownerPath, ".makefun/owner.json"));
+  const posts = loadPosts(botDir);
+  const wallet = loadWallet(botDir);
 
-  console.log("[bot-boostx5] POSTS.json OK");
-  console.log(`[bot-boostx5] posts: ${posts.length}`);
-  for (const url of posts) console.log(`  - ${url}`);
-  if (posts.length === 0) {
-    console.log("[bot-boostx5] (no quote posts yet — placeholder is valid)");
+  mkdirSync(outDir, { recursive: true });
+  const target = join(outDir, "POSTS.json");
+  copyFileSync(join(botDir, "POSTS.json"), target);
+
+  console.log(`entry wallet: ${wallet}`);
+  console.log(`verified ${posts.length} post(s):`);
+  for (const url of posts) {
+    console.log(`  ${url}`);
   }
-  console.log("[bot-boostx5] owner wallet OK");
-  console.log(`[bot-boostx5] wallet: ${wallet.slice(0, 4)}…${wallet.slice(-4)}`);
-  console.log("[bot-boostx5] validation passed (exit 0)");
+  console.log(`copied POSTS.json to ${target}`);
 }
 
 main();
