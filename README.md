@@ -1,8 +1,8 @@
 # bot-boostx5
 
-[![Bounty: boost-x-daily-20261205-0800](https://img.shields.io/badge/bounty-boost--x--daily--20261205--0800-blue)](https://make.fun/bounty/boost-x-daily-20261205-0800)
-[![Prize: $100](https://img.shields.io/badge/prize-%24100-green)](https://make.fun/bounty/boost-x-daily-20261205-0800)
-[![Platform: make.fun](https://img.shields.io/badge/platform-make.fun-orange)](https://make.fun/bounty/boost-x-daily-20261205-0800)
+[![Bounty: boost-x-daily-20261205-0800](https://make.fun/badge/boost-x-daily-20261205-0800.svg)](https://make.fun/bounty/boost-x-daily-20261205-0800)
+[![Rank](https://make.fun/badge/boost-x-daily-20261205-0800/arifegy/boost-x-daily-20261205-0800-makefun/rank.svg)](https://make.fun/bounty/boost-x-daily-20261205-0800)
+[![Reward](https://make.fun/badge/boost-x-daily-20261205-0800/arifegy/boost-x-daily-20261205-0800-makefun/reward.svg)](https://make.fun/bounty/boost-x-daily-20261205-0800)
 
 Entry for the **Boost-X daily bounty** on [make.fun](https://make.fun/bounty/boost-x-daily-20261205-0800)
 (`boost-x-daily-20261205-0800`, $100 prize pool, 50 paid places).
